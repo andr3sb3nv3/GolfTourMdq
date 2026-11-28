@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 
-var VERSION = 'v105';                     // tiene que coincidir con el CACHE del sw.js
+var VERSION = 'v106';                     // tiene que coincidir con el CACHE del sw.js
 var LS = { ses: 'gtm-sesion', est: 'gtm-estado', cola: 'gtm-cola', ui: 'gtm-ui' };
 var API = (window.GTM_CONFIG && window.GTM_CONFIG.api) || '';
 
@@ -2298,7 +2298,12 @@ function calcScramble(m, usa, eur) {
     else { r.puntoUsa = PTS_SCRAMBLE / 2; r.puntoEur = PTS_SCRAMBLE / 2; }
     r.sub = 'final';
   } else {
-    if (su.proy != null && se.proy != null) dif = r1(se.proy - su.proy);
+    // en vivo: los dos tríos salen juntos, se comparan los hoyos que ya tienen los dos
+    var comunes = 0;
+    for (i = 0; i < N; i++) if (hu[i] != null && he[i] != null) { dif += he[i] - hu[i]; comunes++; }
+    if (comunes) dif = r1(dif + (se.hcp.valor - su.hcp.valor) * comunes / N);
+    else if (su.proy != null && se.proy != null) dif = r1(se.proy - su.proy);
+    r.comunes = comunes;
     r.sub = 'hoyo ' + r.jugados;
   }
   r.arriba = dif;
@@ -3019,7 +3024,8 @@ function estadoMatchHTML(pr) {
       val = ab === 0 ? 'AS' : fmtNum(ab) + (ab === 1 ? ' golpe' : ' golpes');
       pie = pr.cerrado
         ? 'final · neto ' + fmtNum(pr.su.neto) + ' contra ' + fmtNum(pr.se.neto)
-        : 'neto proyectado · ' + nombreEquipo('rojo') + ' ' + pr.su.thru + '/' + N + ' · ' + nombreEquipo('azul') + ' ' + pr.se.thru + '/' + N;
+        : (pr.comunes ? 'tras ' + pr.comunes + ' hoyo' + (pr.comunes === 1 ? '' : 's') + ' · ' : 'proyectado · ') +
+          nombreEquipo('rojo') + ' ' + pr.su.thru + '/' + N + ' · ' + nombreEquipo('azul') + ' ' + pr.se.thru + '/' + N;
     }
   } else if (!pr.jugados) {
     quien = 'Sin empezar'; val = '–'; pie = 'todavía no hay golpes cargados'; cls = ' es-iguales';
@@ -3251,18 +3257,40 @@ function vistaScramble(c, sel) {
   for (k = 0; k < N; k++) h += '<td>' + (sal[k] && st.ini[sal[k]] ? esc(st.ini[sal[k]]) : '·') + '</td>';
   h += '<td></td></tr></tbody></table></div></section>';
 
-  // el rival, en otra línea: se ve en vivo (y se puede ir a anotarlo)
-  var nr = sr.js.map(function (x) { return nombreCorto(x.nombre); });
+  // el match en vivo contra el otro trío (salen juntos, cada equipo anota su tarjeta)
   var kRival = -1;
   sel.ls.forEach(function (l, k) { if (l.ms[0] === m && l.lado === otro) kRival = k; });
-  h += '<section class="card"><div class="sec-tit"><h2>El rival' + (kRival >= 0 ? ' · línea ' + (kRival + 1) : '') + '</h2><span class="eyebrow ' + (otro === 'usa' ? 'txt-rojo' : 'txt-azul') + '">' +
-    esc(nombreEquipo(otro === 'usa' ? 'rojo' : 'azul')) + '</span></div>' +
-    '<p class="sc-rival">' + esc(nr.join(', ')) + '</p>' +
-    '<div class="puntos"><div><b>' + sr.thru + '/' + N + '</b><span>Hoyos</span></div>' +
-    '<div><b>' + (sr.thru ? sr.bruto : '–') + '</b><span>Bruto</span></div>' +
-    '<div><b>' + (sr.thru ? signo(sr.bruto - sr.parJug) : '–') + '</b><span>vs par</span></div>' +
-    '<div><b>' + fmtNum(sr.hcp.valor) + '</b><span>Hcp eq.</span></div>' +
-    '<div><b>' + (sr.completo ? fmtNum(sr.neto) : '–') + '</b><span>Neto</span></div></div></section>';
+  var kU = lado === 'usa' ? sel.k : kRival, kE = lado === 'eur' ? sel.k : kRival;
+  var hu = tarjetaEquipo(m.id, 'usa'), he = tarjetaEquipo(m.id, 'eur'), acum = 0;
+  var filaEq = function (ld, hs, st2) {
+    var eq2 = ld === 'usa' ? 'rojo' : 'azul', kk = ld === 'usa' ? kU : kE;
+    var f = '<tr><td class="lbl ' + (eq2 === 'rojo' ? 'txt-rojo' : 'txt-azul') + '">' + esc(nombreEquipo(eq2)) +
+      (kk >= 0 ? ' <small>L' + (kk + 1) + '</small>' : '') + '</td>';
+    for (var q = 0; q < N; q++) {
+      var gana = hu[q] != null && he[q] != null && hu[q] !== he[q] && ((ld === 'usa') === (hu[q] < he[q]));
+      f += '<td' + (gana ? ' style="background:' + (eq2 === 'rojo' ? 'var(--usa)' : 'var(--eur)') + ';color:#fff"' : '') + '>' + (hs[q] == null ? '·' : hs[q]) + '</td>';
+    }
+    return f + '<td class="tot">' + (st2.thru ? st2.bruto : '') + '</td></tr>';
+  };
+  h += '<section class="card"><div class="sec-tit"><h2>Match en vivo</h2><span class="eyebrow">' +
+    (kU >= 0 ? 'Línea ' + (kU + 1) : '') + ' vs ' + (kE >= 0 ? 'Línea ' + (kE + 1) : '') + '</span></div>' +
+    '<p class="sc-rival">' + esc(pr.su.js.map(function (x) { return nombreCorto(x.nombre); }).join(', ')) + ' <b>vs</b> ' +
+    esc(pr.se.js.map(function (x) { return nombreCorto(x.nombre); }).join(', ')) + '</p>' +
+    '<div class="scroll" style="margin:0 14px 12px"><table class="tc"><thead><tr><th class="lbl">Hoyo</th>';
+  for (k = 0; k < N; k++) h += '<th>' + (k + 1) + '</th>';
+  h += '<th>Tot</th></tr></thead><tbody><tr><td class="lbl">Par</td>';
+  for (k = 0; k < N; k++) h += '<td>' + (Number(c.par[k]) || 4) + '</td>';
+  h += '<td class="tot">' + c.par.slice(0, N).reduce(function (a, b) { return a + (Number(b) || 4); }, 0) + '</td></tr>' +
+    filaEq('usa', hu, pr.su) + filaEq('eur', he, pr.se) + '<tr><td class="lbl">Cómo va</td>';
+  for (k = 0; k < N; k++) {
+    if (hu[k] == null || he[k] == null) { h += '<td>·</td>'; continue; }
+    acum += he[k] - hu[k];
+    h += '<td' + (acum ? ' class="' + (acum > 0 ? 'txt-rojo' : 'txt-azul') + '"' : '') + '>' + (acum === 0 ? 'AS' : Math.abs(acum)) + '</td>';
+  }
+  h += '<td></td></tr></tbody></table></div>' +
+    '<p class="sc-rival" style="font-size:13px">Pintado: quién ganó el hoyo. "Cómo va": golpes de diferencia acumulados (rojo = ' +
+    esc(nombreEquipo('rojo')) + ', azul = ' + esc(nombreEquipo('azul')) + ').' +
+    (kRival >= 0 ? ' El rival anota en la línea ' + (kRival + 1) + '.' : '') + '</p></section>';
 
   h += nota('<div class="candado solo"><span>✍️</span><span>Cada trío sale en su propia línea y lleva <b>una sola tarjeta</b>. Cualquiera puede anotar cualquier línea ' +
     '(una sola persona puede llevar las ' + sel.ls.length + '): arriba elegís cuál. En cada hoyo, primero tocá de quién fue la salida ' +
