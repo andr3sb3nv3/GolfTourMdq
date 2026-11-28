@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 
-var VERSION = 'v104';                     // tiene que coincidir con el CACHE del sw.js
+var VERSION = 'v105';                     // tiene que coincidir con el CACHE del sw.js
 var LS = { ses: 'gtm-sesion', est: 'gtm-estado', cola: 'gtm-cola', ui: 'gtm-ui' };
 var API = (window.GTM_CONFIG && window.GTM_CONFIG.api) || '';
 
@@ -2203,9 +2203,13 @@ function hcpScramble(js) {
    El handicap del equipo lo fija el comité (el organizador lo carga en Ryder); mientras
    no lo cargue, la app usa la fórmula de hcpScramble. En cada hoyo se anota de quién
    fue la salida elegida: las salidas se reparten parejas, 3 de cada uno en los 9 hoyos. */
-var PTS_SCRAMBLE = 2;         // puntos que reparte cada partido de scramble (Andres, 17/11)
+var PTS_SCRAMBLE = 0.75;      // puntos que reparte cada partido de scramble (Andres, 28/11; antes 2)
+var SALIDAS_MIN = 2;          // al menos 2 salidas de cada jugador en los 9 hoyos (Andres, 28/11)
+function fmtPts(n) { return String(Math.round(n * 1000) / 1000).replace('.', ','); }
 // Salidas de cada jugador: los 9 hoyos repartidos parejos entre los 3 (3 y 3 y 3).
-function salidasPorJugador(N, n) { return Math.floor(N / Math.max(1, n)); }
+function salidasPorJugador(N, n) { return Math.min(SALIDAS_MIN, Math.floor(N / Math.max(1, n))); }
+// tope de cada uno: lo que deja libre el mínimo de los otros (9 hoyos, 3 jugadores: hasta 5)
+function topeSalidas(N, n) { n = Math.max(1, n); return N - salidasPorJugador(N, n) * (n - 1); }
 function r1(n) { return Math.round(n * 10) / 10; }
 function fmtNum(n) { return String(r1(n)).replace('.', ','); }
 function tarjetaEquipoObj(pid, lado, crear) {
@@ -2250,7 +2254,7 @@ function estadoLadoScramble(m, lado) {
   r.proy = r.thru ? (r.bruto - r.parJug) - r.hcp.valor * r.thru / N : null;
   var min = salidasPorJugador(N, js.length);
   r.min = min;
-  r.tope = Math.ceil(N / Math.max(1, js.length));      // nadie puede pasarse de su cupo
+  r.tope = topeSalidas(N, js.length);      // nadie puede pasarse de su cupo
   r.faltan = js.map(function (j) { return { j: j, n: Math.max(0, min - r.cuenta[j.matricula]) }; })
     .filter(function (x) { return x.n > 0; });
   r.totalFaltan = r.faltan.reduce(function (s, x) { return s + x.n; }, 0);
@@ -2860,7 +2864,7 @@ function vistaRyderGeneral() {
     h += '<button class="gen-cancha" data-acc="ryder-cancha" data-v="' + c.id + '">' +
       '<span class="gc-nom"><b>' + esc(etiquetaCancha(c)) + '</b><i>' + esc((FORMATOS[c.formato] || 'sin modalidad') + ' · ' + fechaCancha(c)) + '</i></span>' +
       '<span class="gc-pts"><b class="txt-rojo">' + fmtPunto(r.usa) + '</b><span>–</span><b class="txt-azul">' + fmtPunto(r.eur) + '</b></span>' +
-      '<span class="gc-est">' + (!ms.length ? (LINEAS_GIRA[c.id] ? 'líneas precargadas, falta cargarlas' : 'sin líneas') : (r.enJuego ? r.enJuego + ' en juego' : (r.total && (r.usa + r.eur) >= enJuegoPts ? 'terminada' : enJuegoPts + ' pts en juego'))) + '</span></button>';
+      '<span class="gc-est">' + (!ms.length ? (LINEAS_GIRA[c.id] ? 'líneas precargadas, falta cargarlas' : 'sin líneas') : (r.enJuego ? r.enJuego + ' en juego' : (r.total && (r.usa + r.eur) >= enJuegoPts - 1e-9 ? 'terminada' : fmtPts(enJuegoPts) + ' pts en juego'))) + '</span></button>';
     if (!ms.length && LINEAS_GIRA[c.id]) lineasGira(c.id).forEach(function (l, k) {
       var lado = function (q) { return l[q].map(function (j, z) { return nomGira(j, l.plan[q][z]); }).join(' · '); };
       h += '<div class="gen-partido"><span class="txt-rojo">' + esc(lado('usa')) + '</span><span class="eyebrow">L' + (k + 1) +
@@ -2899,11 +2903,10 @@ function vistaRyderGeneral() {
 }
 
 function notaScramble() {
-  return '<div class="candado solo"><span>⛳</span><span><b>Scramble de a 3, 9 hoyos, medal neto.</b> Tiran los tres, eligen la mejor ' +
-    'pelota y desde ahí vuelven a tirar los tres. Cada trío sale en su propia línea, con los de su equipo, y lleva una sola tarjeta. <b>Neto = golpes de los 9 hoyos − handicap del equipo.</b> ' +
-    'Cada partido de 3 contra 3 reparte <b>' + PTS_SCRAMBLE + ' puntos</b>: se los lleva el equipo que hace <b>menos golpes netos</b>; empate, ' + (PTS_SCRAMBLE / 2) + ' para cada uno. El handicap del equipo lo fija el comité ' +
-    '(si no lo carga, la app usa 20% del más bajo + 15% del medio + 10% del más alto, a la mitad por ser 9 hoyos). ' +
-    'En cada hoyo se anota <b>de quién fue la salida</b>: se reparten parejas, <b>3 de cada jugador</b> en los 9 hoyos (la app no deja pasarse). El equipo que no las reparte así <b>pierde el match</b>. ' +
+  return '<div class="candado solo"><span>⛳</span><span><b>Scramble de a 3, 9 hoyos (1 al 9, desde azules), sin handicap.</b> Tiran los tres, eligen la mejor ' +
+    'pelota y desde ahí vuelven a tirar los tres. Cada trío sale en su propia línea, con los de su equipo, y lleva una sola tarjeta. <b>Gana el que hace menos golpes en los 9 hoyos.</b> ' +
+    'Cada partido de 3 contra 3 reparte <b>' + fmtPts(PTS_SCRAMBLE) + ' puntos</b>; empate, ' + fmtPts(PTS_SCRAMBLE / 2) + ' para cada uno. ' +
+    'En cada hoyo se anota <b>de quién fue la salida</b>: tiene que haber <b>al menos ' + SALIDAS_MIN + ' de cada jugador</b> en los 9 hoyos (la app no deja que uno se lleve tantas que a otro no le alcancen). El equipo que no cumple <b>pierde el match</b>. ' +
     'Cuenta solo para la Ryder: si siguen jugando los otros 9, no suman.</span></div>';
 }
 function detalleScramble(p, admin) {
@@ -2969,7 +2972,12 @@ function marcadorHTML(r) {
     (r.enJuego ? '<div class="meta-eq"><span>' + r.enJuego + ' en juego</span><span>' +
       (r.total - r.enJuego) + ' de ' + r.total + ' definidos</span></div>' : '');
 }
-function fmtPunto(n) { return (Math.round(n * 2) / 2).toString().replace('.5', '½').replace(/^0½$/, '½'); }
+function fmtPunto(n) {
+  var r = Math.round(n * 1000) / 1000;
+  // el scramble vale 0,75 (y 0,375 el empate): esos no se redondean a medios
+  if (Math.abs(r * 2 - Math.round(r * 2)) > 1e-9) return String(r).replace('.', ',');
+  return (Math.round(r * 2) / 2).toString().replace('.5', '½').replace(/^0½$/, '½');
+}
 function tiraHoyos(p) {
   var h = '<div class="p-hoyos">';
   p.hoyos.forEach(function (x, k) {
@@ -3003,7 +3011,7 @@ function estadoMatchHTML(pr) {
   var N = pr.n || 18, restan = N - pr.jugados;
   if (pr.medal && pr.penalizado) {
     val = pr.cerrado ? 'Gana' : 'Gana si sigue así';
-    pie = nombreEquipo(pr.penalizado === 'usa' ? 'rojo' : 'azul') + ' no reparte las salidas 3 y 3 y 3: pierde el match';
+    pie = nombreEquipo(pr.penalizado === 'usa' ? 'rojo' : 'azul') + ' no llega a ' + SALIDAS_MIN + ' salidas de cada jugador: pierde el match';
   } else if (pr.medal) {
     var ab = Math.abs(pr.arriba);
     if (!pr.jugados) { quien = 'Sin empezar'; val = '–'; pie = 'todavía no hay golpes cargados'; cls = ' es-iguales'; }
@@ -3207,7 +3215,7 @@ function vistaScramble(c, sel) {
       var lleno = !esta && n >= st.tope;
       return '<button data-acc="sc-salida" data-v="' + esc(j.matricula) + '" aria-pressed="' + esta + '"' + (lleno ? ' disabled' : '') + '>' +
         '<b>' + esc(st.ini[j.matricula]) + '</b><span>' + esc(nombreCorto(j.nombre)) + '</span>' +
-        '<i class="' + (ok ? 'ok' : '') + '">' + n + ' de ' + st.min + '</i></button>';
+        '<i class="' + (ok ? 'ok' : '') + '">' + n + (ok ? ' ✓' : ' de ' + st.min) + '</i></button>';
     }).join('') + '</div>' + avisoSalidas(st) +
 
     '<div class="marcador"><button class="rd" data-acc="sc-menos" aria-label="Un golpe menos">−</button>' +
@@ -3264,7 +3272,7 @@ function vistaScramble(c, sel) {
   return h;
 }
 function avisoSalidas(st) {
-  if (st.cumple) return '<p class="sal-aviso ok">Salidas repartidas: ' + st.min + ' de cada uno.</p>';
+  if (st.cumple) return '<p class="sal-aviso ok">Salidas OK: todos tienen al menos ' + st.min + '.</p>';
   var txt = st.faltan.map(function (x) { return nombreCorto(x.j.nombre) + ' ' + x.n; }).join(' · ');
   return '<p class="sal-aviso' + (st.imposible ? ' mal' : (st.totalFaltan >= st.libres ? ' justo' : '')) + '">' +
     (st.imposible ? 'Ya no se llega a ' + st.min + ' de cada uno: el equipo pierde el match. ' : '') + 'Faltan salidas: ' + esc(txt) +
@@ -4664,10 +4672,10 @@ function anotarScramble(op, v) {
   var i = UI.hoyo, par = Number(c.par[i]) || 4, act = t.hoyos[i], avanzar = false;
   if (op === 'salida') {
     if (t.salidas[i] !== String(v)) {
-      // cupo: 3 salidas por jugador en los 9 hoyos
+      // cupo: que a los otros les queden hoyos para su mínimo de salidas
       var N9 = hoyosCancha(c), usadas = 0;
       for (var q = 0; q < N9; q++) if (q !== i && t.salidas[q] === String(v)) usadas++;
-      if (usadas >= Math.ceil(N9 / Math.max(1, l.ms[0][lado].length))) return;
+      if (usadas >= topeSalidas(N9, l.ms[0][lado].length)) return;
     }
     t.salidas[i] = (t.salidas[i] === String(v)) ? null : String(v);
   }
