@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 
-var VERSION = 'v106';                     // tiene que coincidir con el CACHE del sw.js
+var VERSION = 'v107';                     // tiene que coincidir con el CACHE del sw.js
 var LS = { ses: 'gtm-sesion', est: 'gtm-estado', cola: 'gtm-cola', ui: 'gtm-ui' };
 var API = (window.GTM_CONFIG && window.GTM_CONFIG.api) || '';
 
@@ -2520,8 +2520,12 @@ function contadorStableford(st) {
     'con el handicap de cancha completo. El que levanta se anota con <b>10</b> y no suma. El equipo que más suma se lleva <b>' + PTS_STABLEFORD +
     ' puntos</b> de la Ryder (empate, mitad cada uno). Se define cuando terminan todos.</span></div>') + '</section>';
 }
+/* Marayui no cuenta para la Ryder (Andres, 28/11 a la noche): los datos y las
+   tarjetas quedan, y su cancha muestra su propio resultado, pero no suma al total. */
+var NO_CUENTA_RYDER = { marayui: true };
+function cuentaRyder(cid) { return !NO_CUENTA_RYDER[cid]; }
 function marcadorRyder(cid) {
-  var ms = (cid === 'general') ? (E.partidos || []) : partidosDe(cid);
+  var ms = (cid === 'general') ? (E.partidos || []).filter(function (m) { return cuentaRyder(m.cancha); }) : partidosDe(cid);
   var r = { usa: 0, eur: 0, provUsa: 0, provEur: 0, enJuego: 0, total: ms.length };
   if (cid === 'general') {
     var st = stablefordEquipos(), pu = 0, pe = 0;
@@ -2869,7 +2873,7 @@ function vistaRyderGeneral() {
     h += '<button class="gen-cancha" data-acc="ryder-cancha" data-v="' + c.id + '">' +
       '<span class="gc-nom"><b>' + esc(etiquetaCancha(c)) + '</b><i>' + esc((FORMATOS[c.formato] || 'sin modalidad') + ' · ' + fechaCancha(c)) + '</i></span>' +
       '<span class="gc-pts"><b class="txt-rojo">' + fmtPunto(r.usa) + '</b><span>–</span><b class="txt-azul">' + fmtPunto(r.eur) + '</b></span>' +
-      '<span class="gc-est">' + (!ms.length ? (LINEAS_GIRA[c.id] ? 'líneas precargadas, falta cargarlas' : 'sin líneas') : (r.enJuego ? r.enJuego + ' en juego' : (r.total && (r.usa + r.eur) >= enJuegoPts - 1e-9 ? 'terminada' : fmtPts(enJuegoPts) + ' pts en juego'))) + '</span></button>';
+      '<span class="gc-est">' + (!cuentaRyder(c.id) ? 'no cuenta para la Ryder' : '') + (!cuentaRyder(c.id) && ms.length ? ' · ' : '') + (!cuentaRyder(c.id) && !ms.length ? '' : !ms.length ? (LINEAS_GIRA[c.id] ? 'líneas precargadas, falta cargarlas' : 'sin líneas') : (r.enJuego ? r.enJuego + ' en juego' : (r.total && (r.usa + r.eur) >= enJuegoPts - 1e-9 ? 'terminada' : fmtPts(enJuegoPts) + ' pts en juego'))) + '</span></button>';
     if (!ms.length && LINEAS_GIRA[c.id]) lineasGira(c.id).forEach(function (l, k) {
       var lado = function (q) { return l[q].map(function (j, z) { return nomGira(j, l.plan[q][z]); }).join(' · '); };
       h += '<div class="gen-partido"><span class="txt-rojo">' + esc(lado('usa')) + '</span><span class="eyebrow">L' + (k + 1) +
@@ -2912,7 +2916,7 @@ function notaScramble() {
     'pelota y desde ahí vuelven a tirar los tres. Cada trío sale en su propia línea, con los de su equipo, y lleva una sola tarjeta. <b>Gana el que hace menos golpes en los 9 hoyos.</b> ' +
     'Cada partido de 3 contra 3 reparte <b>' + fmtPts(PTS_SCRAMBLE) + ' puntos</b>; empate, ' + fmtPts(PTS_SCRAMBLE / 2) + ' para cada uno. ' +
     'En cada hoyo se anota <b>de quién fue la salida</b>: tiene que haber <b>al menos ' + SALIDAS_MIN + ' de cada jugador</b> en los 9 hoyos (la app no deja que uno se lleve tantas que a otro no le alcancen). El equipo que no cumple <b>pierde el match</b>. ' +
-    'Cuenta solo para la Ryder: si siguen jugando los otros 9, no suman.</span></div>';
+    '<b>Marayui finalmente no cuenta para la Ryder:</b> los resultados quedan guardados, pero no suman al total.</span></div>';
 }
 function detalleScramble(p, admin) {
   return '<div class="sc-res">' + [['usa', p.su, 'rojo'], ['eur', p.se, 'azul']].map(function (x) {
