@@ -326,7 +326,7 @@ function responder(obj) {
 function despachar(p) {
   try {
     switch (p.accion) {
-      case 'ping':      return { ok: true, version: 94 };
+      case 'ping':      return { ok: true, version: 108 };
       case 'diag':      return diagnostico();
       case 'registrar': return registrar(p);
       case 'precargar': exigir(p.token, true); return precargarPerfiles_();
@@ -696,6 +696,9 @@ function estadoCrudo() {
   var cache = CacheService.getScriptCache();
   var guardado = cache.get('estado');
   if (guardado) return JSON.parse(guardado);
+  /* v108: si mientras se armaba este estado alguien grabó un golpe, no se guarda en
+     el caché: era una foto de antes y tapaba lo nuevo para todos hasta 10 s. */
+  var gen = cache.get('gen');
 
   giraAlDia_();
   var cfg = config();
@@ -740,7 +743,7 @@ function estadoCrudo() {
     }),
     sello: new Date().toISOString()
   };
-  cache.put('estado', JSON.stringify(salida), CACHE_SEG);
+  if (cache.get('gen') === gen) cache.put('estado', JSON.stringify(salida), CACHE_SEG);
   return salida;
 }
 
@@ -1608,7 +1611,13 @@ function escribirConfig(clave, valor) {
 function anotar(mat, accion, detalle) {
   try { SpreadsheetApp.openById(SS_ID).getSheetByName('Log').appendRow([new Date(), mat, accion, detalle]); } catch (e) {}
 }
-function limpiarCache() { try { CacheService.getScriptCache().remove('estado'); } catch (e) {} }
+function limpiarCache() {
+  try {
+    var c = CacheService.getScriptCache();
+    c.put('gen', String(Date.now()) + Math.random(), 21600);   // marca que hubo una escritura
+    c.remove('estado');
+  } catch (e) {}
+}
 
 /* ============================================================
    TESTEO COMPARTIDO (25/11)

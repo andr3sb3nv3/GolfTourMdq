@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 
-var VERSION = 'v107';                     // tiene que coincidir con el CACHE del sw.js
+var VERSION = 'v108';                     // tiene que coincidir con el CACHE del sw.js
 var LS = { ses: 'gtm-sesion', est: 'gtm-estado', cola: 'gtm-cola', ui: 'gtm-ui' };
 var API = (window.GTM_CONFIG && window.GTM_CONFIG.api) || '';
 
@@ -15,6 +15,10 @@ var UI = Object.assign({ tab: 'posiciones', cancha: null, canchaLb: 'general',
   jugador: null }, leerLS(LS.ui, {}));
 
 var sincronizando = false, ultimoError = '', reloj = null, promptInstalar = null;
+/* Orden de las respuestas (28/11): cada pedido lleva un número. Si una respuesta
+   vieja llega después de una más nueva (señal floja, o el reloj justo mientras se
+   subía un golpe), ya no pisa la pantalla con datos de antes. */
+var PEDIDOS = 0, ULTIMO_ADOPTADO = 0, ESCRIBIENDO = 0;
 var TEST = leerLS('gtm-test-on', false);
 var PEDIDOS = null;                  // pedidos de contraseña que ve el organizador
 var PARTIDAS = null;                 // historial de partidas rápidas
@@ -251,6 +255,7 @@ function valorMetrica(a) {
 /* ============ red ============ */
 function pedir(cuerpo) {
   if (!API) return Promise.reject(new Error('sin_api'));
+  var nro = ++PEDIDOS;
   /* Con señal floja (Acantilados, 27/11) un pedido podía quedar colgado para siempre:
      la app se trababa en "Sincronizando…" y no volvía a intentar. Ahora a los 40 s
      se corta, cuenta como sin conexión y el reloj lo reintenta (los golpes siguen en la cola). */
@@ -268,7 +273,7 @@ function pedir(cuerpo) {
   return Promise.race([ida, espera]).then(function (t) {
     clearTimeout(corte);
     var limpio = String(t || '').trim();
-    if (limpio.charAt(0) === '{') { try { return JSON.parse(limpio); } catch (e) {} }
+    if (limpio.charAt(0) === '{') { try { var obj = JSON.parse(limpio); if (obj && typeof obj === 'object') obj._nro = nro; return obj; } catch (e) {} }
     // Google devolvió una página en vez de datos: casi siempre es el login
     var err = new Error(/accounts\.google|ServiceLogin|iniciar sesión|sign in|autoriza/i.test(limpio)
       ? 'necesita_login' : 'respuesta_invalida');
@@ -278,14 +283,18 @@ function pedir(cuerpo) {
 }
 function traerEstado() {
   if (TEST || !SES) return Promise.resolve();
+  // Mientras este celular sube algo no se pide el estado: la planilla podría
+  // contestar con lo de antes y tapar lo recién anotado (lo trae el reloj después).
+  if (sincronizando || ESCRIBIENDO) return Promise.resolve();
   return pedir({ accion: 'estado', token: SES.token }).then(function (res) {
-    if (res && res.ok) { adoptar(res.estado); ultimoError = ''; autoLineasGira(); }
+    if (res && res.ok) { adoptar(res.estado, res._nro); ultimoError = ''; autoLineasGira(); }
     else if (res && res.error === 'sesion_vencida') salir(true);
     return res;
   });
 }
-function adoptar(estado) {
+function adoptar(estado, nro) {
   if (!estado) return;
+  if (nro) { if (nro < ULTIMO_ADOPTADO) return; ULTIMO_ADOPTADO = nro; }   // respuesta vieja: no pisa
   E = estado;
   E.canchas = ordenarCanchas(E.canchas);
   aplicarCola();
@@ -361,7 +370,7 @@ function sincronizar() {
         guardarLS(LS.cola, COLA);
       };
       return pedir(cuerpo).then(function (res) {
-        if (res && res.ok) { sacar(); adoptar(res.estado); }
+        if (res && res.ok) { sacar(); adoptar(res.estado, res._nro); }
         else if (res && res.error === 'sesion_vencida') { throw new Error('sesion'); }
         else if (res && RECHAZO_FIJO[res.error]) {
           // la planilla no lo va a aceptar nunca: se descarta y se sigue con el resto
@@ -487,12 +496,14 @@ function mutarTest(c, yoMat) {
 function accionar(cuerpo) {
   if (TEST) return accionarTest(cuerpo);
   cuerpo.token = SES && SES.token;
+  ESCRIBIENDO++;
   return pedir(cuerpo).then(function (res) {
-    if (res && res.ok) { adoptar(res.estado); ultimoError = ''; }
+    ESCRIBIENDO--;
+    if (res && res.ok) { adoptar(res.estado, res._nro); ultimoError = ''; }
     else ultimoError = (res && res.error) || 'fallo';
     pintar();
     return res;
-  }, function (e) { ultimoError = 'sin_conexion'; pintar(); throw e; });
+  }, function (e) { ESCRIBIENDO--; ultimoError = 'sin_conexion'; pintar(); throw e; });
 }
 /* Los golpes que no subieron NUNCA se borran al salir (Andres, 26/11: cerró sesión
    para registrar a otro jugador y perdió lo anotado). Cualquiera puede anotar
@@ -2158,6 +2169,13 @@ function reiniciar(cid) {
   var todo = cid === 'todo', c = todo ? null : cancha(cid);
   var que = todo ? 'los golpes y las líneas de las 4 canchas' : 'los golpes de ' + (c ? etiquetaCancha(c) : cid);
   if (!confirm('Se borran ' + que + (TEST ? ' (solo en este celular)' : ', para todos') + '. ¿Seguimos?')) return;
+  if (!TEST) {
+    // lo que este celular tenía sin subir de esa cancha también se va: si no, se volvía a subir solo
+    var ids = {};
+    (E.partidos || []).forEach(function (m) { if (todo || m.cancha === cid) ids[m.id] = 1; });
+    COLA = COLA.filter(function (x) { return !(x.partido ? ids[x.partido] : (todo || x.cancha === cid)); });
+    guardarLS(LS.cola, COLA);
+  }
   accionar({ accion: 'reiniciar', cancha: cid, lineas: todo });
 }
 function vistaTesteo() {
@@ -2787,6 +2805,15 @@ function vistaRyder() {
   });
 
   if (arma) h += '<div class="acc"><button class="btn" data-acc="armar-lineas" data-v="' + cid + '">✏️ Editar las líneas</button></div>';
+  /* La Catedral (Andres, 28/11): para probar las líneas cargando desde varios celulares
+     y después dejarla limpia. Borra solo los scores de esta cancha; las líneas quedan. */
+  if (cid === 'catedral' && yo()) {
+    var hayScores = (E.tarjetas || []).some(function (t) { return t.cancha === cid && (t.hoyos || []).some(function (g) { return g != null; }); });
+    h += '<section class="card"><div class="sec-tit"><h2>Borrar los scores de prueba</h2></div>' +
+      '<div class="acc"><button class="btn peli" data-acc="reiniciar" data-v="' + cid + '">🗑 Borrar los scores de La Catedral</button></div>' +
+      nota('<div class="candado solo"><span>🗑</span><span>Borra <b>solo los golpes cargados en La Catedral</b>' +
+      (hayScores ? '' : ' (ahora no hay ninguno)') + '. Las líneas quedan armadas y las otras canchas no se tocan. Lo ven todos al instante.</span></div>') + '</section>';
+  }
   if (admin && fmt === 'scramble') h += nota('<div class="candado solo"><span>🧮</span><span>El <b>handicap de cada equipo</b> lo carga el ' +
     'comité en cada partido. Vacío = la fórmula de la app (el número gris).</span></div>');
   h += nota(fmt === 'scramble' ? notaScramble()
