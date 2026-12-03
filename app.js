@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 
-var VERSION = 'v108';                     // tiene que coincidir con el CACHE del sw.js
+var VERSION = 'v109';                     // tiene que coincidir con el CACHE del sw.js
 var LS = { ses: 'gtm-sesion', est: 'gtm-estado', cola: 'gtm-cola', ui: 'gtm-ui' };
 var API = (window.GTM_CONFIG && window.GTM_CONFIG.api) || '';
 
@@ -654,7 +654,7 @@ function probarAvisos() {
 function bloqueAvisos() {
   var st = AVISO.est, h = '<section class="card" id="card-avisos"><div class="sec-tit"><h2>🐦 Avisos de birdies</h2></div><div class="avisos">';
   if (st === 'activo') h += '<p>✅ Activados en este celular. Te llega un aviso cada vez que alguien hace ' +
-    '🐦 birdie, 🦅 águila, 🕊️ albatros o ⛳ hoyo en uno.</p>' +
+    '🐦 birdie, 🦅 águila, 🕊️ albatros, 🦅🦅 cóndor o ⛳ hoyo en uno.</p>' +
     '<div class="acc"><button class="btn pri" data-acc="avisos-probar"' + (AVISO.ocupado ? ' disabled' : '') + '>Probar</button>' +
     '<button class="btn fin" data-acc="avisos-apagar"' + (AVISO.ocupado ? ' disabled' : '') + '>Apagar</button></div>';
   else if (st === 'ios-instalar') h += '<p>En iPhone los avisos solo llegan con la app en la pantalla de inicio: tocá ' +

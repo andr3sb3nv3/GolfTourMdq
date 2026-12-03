@@ -326,7 +326,7 @@ function responder(obj) {
 function despachar(p) {
   try {
     switch (p.accion) {
-      case 'ping':      return { ok: true, version: 108 };
+      case 'ping':      return { ok: true, version: 109 };
       case 'diag':      return diagnostico();
       case 'registrar': return registrar(p);
       case 'precargar': exigir(p.token, true); return precargarPerfiles_();
@@ -1307,6 +1307,8 @@ function hojaSuscripciones() {
 /* Texto del aviso según cuántos golpes bajo par. Cada uno con su pájaro. */
 function textoAviso(quien, golpes, par) {
   var bajo = par - golpes;
+  if (bajo >= 4 && golpes === 1) return '🦅🦅 ¡CÓNDOR de ' + quien + '! Hoyo en uno en un par ' + par;
+  if (bajo >= 4) return '🦅🦅 ¡CÓNDOR de ' + quien + '!';
   if (golpes === 1) return '🦅⛳ ¡HOYO EN UNO de ' + quien + '!';
   if (bajo >= 3) return '🕊️ ¡ALBATROS de ' + quien + '!';
   if (bajo === 2) return '🦅 ¡Águila de ' + quien + '!';
