@@ -2,7 +2,7 @@
 (function () {
 'use strict';
 
-var VERSION = 'v108';                     // tiene que coincidir con el CACHE del sw.js
+var VERSION = 'v110';                     // tiene que coincidir con el CACHE del sw.js
 var LS = { ses: 'gtm-sesion', est: 'gtm-estado', cola: 'gtm-cola', ui: 'gtm-ui' };
 var API = (window.GTM_CONFIG && window.GTM_CONFIG.api) || '';
 
@@ -4143,10 +4143,12 @@ function notasHTML() {
 /* Andres (27/11): la Ryder es el modo oficial. Los botones de Partida, Testeo e
    Info del viaje quedan ocultos (no se borran): poner true para que vuelvan a aparecer. */
 var MODOS_EXTRA = false;
+/* Andres (4/12): vuelve el botón ⚡ Partida (partida rápida) arriba; Testeo e Info del viaje siguen ocultos. */
+var MODO_PARTIDA = true;
 
 function pintar() {
   NOTAS = [];
-  if (!MODOS_EXTRA && !TEST && (UI.tab === 'rapida' || UI.tab === 'rapidaRyder' || UI.tab === 'testeo')) UI.tab = 'cargar';
+  if (!MODOS_EXTRA && !TEST && (UI.tab === 'testeo' || (!MODO_PARTIDA && (UI.tab === 'rapida' || UI.tab === 'rapidaRyder')))) UI.tab = 'cargar';
   var ft = document.getElementById('fv-test');   // botón flotante: muestra si estás en testeo
   var fvv = document.getElementById('flot-viaje');   // Info del viaje también oculto (Andres, 27/11)
   if (fvv) { fvv.hidden = !MODOS_EXTRA && !TEST; var fb = fvv.querySelector('.fv-btn'); if (fb) fb.hidden = !MODOS_EXTRA; }
@@ -4175,7 +4177,7 @@ function pintar() {
     (navigator.onLine ? 'Vivo' : 'Sin señal') + '</button>' +
     (MODOS_EXTRA || TEST ? '<button class="chip-test' + (TEST ? ' on' : '') + '" ' +
     (TEST ? 'data-acc="tab" data-v="testeo"' : 'data-acc="test-entrar"') + '>🧪 Testeo</button>' : '') +
-    (MODOS_EXTRA ? '<button class="chip-test' + (UI.tab === 'rapida' || UI.tab === 'rapidaRyder' ? ' on' : '') + '" data-acc="rapida">⚡ Partida</button>' : '') +
+    (MODOS_EXTRA || MODO_PARTIDA ? '<button class="chip-test' + (UI.tab === 'rapida' || UI.tab === 'rapidaRyder' ? ' on' : '') + '" data-acc="rapida">⚡ Partida</button>' : '') +
     '<button class="chip-test' + (!TEST && ['rapida', 'rapidaRyder', 'testeo'].indexOf(UI.tab) < 0 ? ' on' : '') + '" data-acc="copa">🏆 Ryder</button>' +
     '<button class="btn-perfil" data-acc="ir-perfil">' + avatar(y) +
     '<span class="nom">' + esc(nombreCorto(y ? y.nombre : '')) + '</span></button></div></div>' +
